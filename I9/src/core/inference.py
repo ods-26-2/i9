@@ -164,7 +164,10 @@ class RelationInferenceModule:
             state=state,
             confidence=confidence,
             detection=match.detection,
-            uncertain=self._is_uncertain(confidence),
+            uncertain=self._is_uncertain(confidence) or (
+                state == RelationalState.INCORRETO
+                and self.policy.confidence.incorrect_always_uncertain
+            ),
             evidence=evidence,
         )
 

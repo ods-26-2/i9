@@ -158,7 +158,9 @@ class ConfidenceSettings:
     * `min_detection_confidence`: detecções do I1 abaixo disso são descartadas;
     * `uncertain_below`: item com confiança final abaixo disso sai `uncertain`;
     * `occlusion_overlap`: fração da pessoa coberta por outra pessoa a partir da
-      qual a oclusão é considerada severa (todos os itens saem `uncertain`).
+      qual a oclusão é considerada severa (todos os itens saem `uncertain`);
+    * `incorrect_always_uncertain`: todo INCORRETO sai `uncertain`, para quando o
+      estado ainda é pouco confiável e a confiança não separa acerto de erro.
     """
 
     correct_threshold: float = 0.75
@@ -169,6 +171,7 @@ class ConfidenceSettings:
     min_detection_confidence: float = 0.25
     uncertain_below: float = 0.50
     occlusion_overlap: float = 0.40
+    incorrect_always_uncertain: bool = False
 
     @classmethod
     def from_dict(cls, data: Mapping[str, Any], context: str) -> "ConfidenceSettings":
@@ -181,6 +184,7 @@ class ConfidenceSettings:
             min_detection_confidence=_ratio(data, "min_detection_confidence", context, 0.25),
             uncertain_below=_ratio(data, "uncertain_below", context, 0.50),
             occlusion_overlap=_ratio(data, "occlusion_overlap", context, 0.40),
+            incorrect_always_uncertain=bool(data.get("incorrect_always_uncertain", False)),
         )
         if settings.absence_base > settings.absence_max:
             raise ValueError(f"{context}: absence_base não pode exceder absence_max")

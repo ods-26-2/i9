@@ -52,17 +52,36 @@
     "use_ground": true
   },
   "confidence": {
-    "correct_threshold": 0.75,
+    "correct_threshold": 0.7,
     "absence_base": 0.62,
     "absence_max": 0.7,
     "absence_candidate_penalty": 0.85,
     "max_confidence": 0.95,
     "min_detection_confidence": 0.25,
-    "uncertain_below": 0.5,
-    "occlusion_overlap": 0.4
+    "uncertain_below": 0.4,
+    "occlusion_overlap": 0.4,
+    "incorrect_always_uncertain": true
   },
   "calibration": {
     "max_reprojection_rms_cm": 5.0,
     "min_holdout_points": 4
+  },
+  "zones": {
+    "HEAD": {
+      "u_min": 0.12,
+      "u_max": 0.9,
+      "v_min": 0.66,
+      "v_max": 1.0,
+      "tolerance_u": 0.15,
+      "tolerance_v": 0.12
+    },
+    "TORSO": {
+      "u_min": 0.31,
+      "u_max": 0.69,
+      "v_min": 0.26,
+      "v_max": 0.75,
+      "tolerance_u": 0.15,
+      "tolerance_v": 0.12
+    }
   }
 }

@@ -113,6 +113,31 @@ class UncertainTest(unittest.TestCase):
         self.assertTrue(avaliacoes[0].uncertain)
         self.assertEqual(avaliacoes[0].uncertain_reasons, ())
 
+    def test_incorreto_sai_sempre_uncertain_quando_configurado(self):
+        avaliacoes = evaluate([PESSOA, CAPACETE_OK, COLETE_NA_CINTURA])
+        self.assertTrue(item_for(avaliacoes, 0, "colete").uncertain)
+        self.assertFalse(item_for(avaliacoes, 0, "capacete").uncertain)
+
+        def desliga(data):
+            data["confidence"]["incorrect_always_uncertain"] = False
+            data["confidence"]["uncertain_below"] = 0.0
+
+        sem_opcao = evaluate([PESSOA, CAPACETE_OK, COLETE_NA_CINTURA], policy_from(desliga))
+        self.assertIs(item_for(sem_opcao, 0, "colete").state, RelationalState.INCORRETO)
+        self.assertFalse(item_for(sem_opcao, 0, "colete").uncertain)
+
+    def test_epi_dentro_da_zona_perto_da_borda_e_correto(self):
+        # Antes, o limiar 0,75 rejeitava a faixa da borda da zona (score 0,70–0,75).
+        policy = default_policy()
+        head = policy.custom_zones[policy.rules["capacete"].zone]
+        # capacete com centro logo abaixo do topo da zona HEAD, ainda dentro dela
+        v = head.v_min + 0.02
+        y_centro = PERSON_BOX.y_min + v * PERSON_BOX.height
+        capacete = make_detection(10, "capacete", make_bbox(468, y_centro - 40, 144, 80))
+        item = item_for(evaluate([PESSOA, capacete, COLETE_OK], policy), 0, "capacete")
+        self.assertIs(item.state, RelationalState.CORRETO)
+        self.assertLess(item.evidence["placement_score"], 0.75)
+
     def test_oclusao_severa_marca_todos_os_itens(self):
         # segunda pessoa quase sobreposta à primeira
         ocluida = make_detection(2, "pessoa", make_bbox(440, 300, 240, 700))
