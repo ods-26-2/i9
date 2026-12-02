@@ -74,6 +74,10 @@ class KafkaSettings:
     ssl_ca_location: str = ""
     registry_base_url: str = ""
     catalog_owner: str = "A5"
+    # PPE_CATALOG fixado, carregado do registro na partida (sem esperar o anúncio)
+    catalog_uri: str = ""
+    catalog_version: str = ""
+    catalog_sha256: str = ""
 
     @classmethod
     def from_env(cls, env: Optional[Mapping[str, str]] = None) -> "KafkaSettings":
@@ -102,6 +106,9 @@ class KafkaSettings:
             ssl_ca_location=_env(env, "KAFKA_SSL_CA_LOCATION", ""),
             registry_base_url=_env(env, "A5_REGISTRY_BASE_URL", ""),
             catalog_owner=env.get("I9_CATALOG_OWNER", default.catalog_owner).strip(),
+            catalog_uri=_env(env, "I9_PPE_CATALOG_URI", ""),
+            catalog_version=_env(env, "I9_PPE_CATALOG_VERSION", ""),
+            catalog_sha256=_env(env, "I9_PPE_CATALOG_SHA256", ""),
         )
 
     def _common_config(self) -> Dict[str, Any]:
@@ -444,13 +451,14 @@ class KafkaI9Service:
 
     def __init__(self, pipeline, ingestion: KafkaIngestionAdapter, calibration: KafkaCalibrationAdapter,
                  publisher: KafkaPublisherAdapter, artifacts: Optional[KafkaArtifactAdapter] = None,
-                 max_batch: int = 500):
+                 max_batch: int = 500, initial_catalog: Optional[PpeCatalog] = None):
         self.pipeline = pipeline
         self.ingestion = ingestion
         self.calibration = calibration
         self.publisher = publisher
         self.artifacts = artifacts
         self.max_batch = max_batch
+        self.initial_catalog = initial_catalog
         self.processed = 0
         self._running = False
 
@@ -460,6 +468,8 @@ class KafkaI9Service:
     def run(self, max_frames: Optional[int] = None, warmup_s: float = 0.0) -> int:
         self._running = True
         try:
+            # o catálogo fixado vale até chegar um anúncio (que tem prioridade)
+            self._apply_catalog(self.initial_catalog)
             if warmup_s > 0:
                 lidas = self.calibration.warm_up(warmup_s)
                 logger.info("%d calibração(ões) lida(s) na partida", lidas)
@@ -537,16 +547,31 @@ def build_kafka_service(build_pipeline: Callable[..., Any], settings: Optional[K
         settings.calibration_topic,
         on_assign=_rewind_to_beginning,
     )
+    loader = CatalogLoader(RegistryClient(settings.registry_base_url), settings.catalog_owner)
     artifacts = KafkaArtifactAdapter(
         create_consumer(settings.artifacts_consumer_config()),
-        CatalogLoader(RegistryClient(settings.registry_base_url), settings.catalog_owner),
+        loader,
         settings.artifacts_topic,
         on_assign=_rewind_to_beginning,
     )
     publisher = KafkaPublisherAdapter(producer, settings.compliance_topic, settings.delivery_timeout_s)
 
     pipeline = build_pipeline(ingestion=ingestion, calibration=calibration, output=publisher)
-    return KafkaI9Service(pipeline, ingestion, calibration, publisher, artifacts, settings.max_batch)
+    return KafkaI9Service(
+        pipeline, ingestion, calibration, publisher, artifacts, settings.max_batch,
+        load_pinned_catalog(settings, loader),
+    )
+
+
+def load_pinned_catalog(settings: KafkaSettings, loader: CatalogLoader) -> Optional[PpeCatalog]:
+    """PPE_CATALOG de `I9_PPE_CATALOG_URI`; falha não impede a partida (fica a lista local)."""
+    if not settings.catalog_uri:
+        return None
+    try:
+        return loader.load_pinned(settings.catalog_uri, settings.catalog_version, settings.catalog_sha256)
+    except (OSError, ValueError) as exc:  # urllib.error.URLError herda de OSError
+        logger.error("PPE_CATALOG fixado %s não carregado: %s", settings.catalog_uri, exc)
+        return None
 
 
 def install_signal_handlers(service: KafkaI9Service) -> None:

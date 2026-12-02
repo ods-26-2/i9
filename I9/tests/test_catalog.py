@@ -25,6 +25,8 @@ from src.adapters.kafka_adapters import (
     KafkaI9Service,
     KafkaIngestionAdapter,
     KafkaPublisherAdapter,
+    KafkaSettings,
+    load_pinned_catalog,
 )
 from src.core.calibration import CalibrationStore
 from src.core.inference import RelationInferenceModule
@@ -260,6 +262,64 @@ class KafkaCatalogTest(unittest.TestCase):
         self.assertEqual(body["payload"]["catalog_version"], "ppe-a5-3")
         itens = {i["equipment_item"] for i in body["payload"]["items"]}
         self.assertEqual(itens, {"capacete", "colete", "luvas", "oculos"})
+
+
+class PinnedCatalogTest(unittest.TestCase):
+    """Catálogo fixado por I9_PPE_CATALOG_URI, carregado do registro na partida."""
+
+    URI = "http://a5:8000/registro/ppe-a5/9"
+
+    def test_versao_vem_da_uri(self):
+        opener = FakeOpener()
+        catalogo = loader(opener).load_pinned(self.URI)
+        self.assertEqual(catalogo.artifact_version, "ppe-a5-9")
+        self.assertEqual(opener.urls, [self.URI])
+        self.assertIn("capacete", [i.equipment_item for i in catalogo.items])
+
+    def test_versao_explicita_e_registry(self):
+        opener = FakeOpener()
+        catalogo = loader(opener).load_pinned("registry://A5/ppe-a5/4", version="ppe-a5-4b")
+        self.assertEqual(catalogo.artifact_version, "ppe-a5-4b")
+        self.assertEqual(opener.urls, ["http://a5:8000/registro/ppe-a5/4"])
+
+    def test_hash_divergente_e_rejeitado(self):
+        with self.assertRaises(ValueError):
+            loader().load_pinned(self.URI, hash_sha256="0" * 64)
+        catalogo = loader().load_pinned(self.URI, hash_sha256=hashlib.sha256(BODY).hexdigest())
+        self.assertEqual(catalogo.artifact_version, "ppe-a5-9")
+
+    def test_falha_no_registro_nao_impede_a_partida(self):
+        settings = KafkaSettings.from_env({"I9_PPE_CATALOG_URI": self.URI})
+        with self.assertLogs("i9.kafka", level="ERROR"):
+            self.assertIsNone(load_pinned_catalog(settings, loader(FakeOpener(error=OSError("recusado")))))
+        self.assertIsNone(load_pinned_catalog(KafkaSettings.from_env({}), loader()))
+
+    def _servico(self, anuncios, initial_catalog):
+        ingestion = KafkaIngestionAdapter(FakeConsumer([i1_message(1)]))
+        calibration = KafkaCalibrationAdapter(FakeConsumer())
+        artifacts = KafkaArtifactAdapter(FakeConsumer(anuncios), loader())
+        producer = FakeProducer()
+        publisher = KafkaPublisherAdapter(producer)
+        pipeline = app.build_pipeline(ingestion=ingestion, calibration=calibration, output=publisher)
+        service = KafkaI9Service(
+            pipeline, ingestion, calibration, publisher, artifacts, initial_catalog=initial_catalog
+        )
+        return service, producer
+
+    def test_catalogo_fixado_vale_sem_anuncio(self):
+        service, producer = self._servico([], loader().load_pinned(self.URI))
+        with self.assertLogs("i9.kafka", level="INFO"):
+            service.run(max_frames=1)
+        body = json.loads(outputs(producer)[0]["value"])
+        self.assertEqual(body["payload"]["catalog_version"], "ppe-a5-9")
+
+    def test_anuncio_tem_prioridade_sobre_o_fixado(self):
+        anuncio = FakeMessage(announce(artifact_version="ppe-a5-10"), topic="ods.artifact.published")
+        service, producer = self._servico([anuncio], loader().load_pinned(self.URI))
+        with self.assertLogs("i9.kafka", level="INFO"):
+            service.run(max_frames=1)
+        body = json.loads(outputs(producer)[0]["value"])
+        self.assertEqual(body["payload"]["catalog_version"], "ppe-a5-10")
 
 
 if __name__ == "__main__":

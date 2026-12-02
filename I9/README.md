@@ -112,6 +112,9 @@ Configuração por variáveis de ambiente (defaults **provisórios**, a confirma
 | `I9_TOPIC_ARTIFACTS` | `ods.artifact.published` |
 | `A5_REGISTRY_BASE_URL` | vazio (obrigatório para `uri` `registry://`) |
 | `I9_CATALOG_OWNER` | `A5` (vazio aceita qualquer dono) |
+| `I9_PPE_CATALOG_URI` | vazio; PPE_CATALOG fixado, baixado do registro na partida (a versão sai da URI `.../<artifact_id>/<n>`). Anúncios novos têm prioridade |
+| `I9_PPE_CATALOG_VERSION` / `I9_PPE_CATALOG_SHA256` | vazio; versão explícita e hash conferido do catálogo fixado |
+| `I9_MAX_BATCH` | `500` (quadros por lote antes do flush e do commit) |
 | `I9_AUTO_OFFSET_RESET` | `latest` (sem offset salvo, começa do quadro atual) |
 | `I9_DELIVERY_TIMEOUT_S` / `I9_POLL_TIMEOUT_S` / `I9_CALIBRATION_WARMUP_S` | `10` / `1` / `3` |
 | `KAFKA_SECURITY_PROTOCOL`, `KAFKA_SASL_MECHANISM`, `KAFKA_SASL_USERNAME`, `KAFKA_SASL_PASSWORD`, `KAFKA_SSL_CA_LOCATION` | `PLAINTEXT` / vazio |
@@ -148,6 +151,12 @@ docker compose -f docker-compose.b3.yml logs -f i9
 ```
 
 Sem Docker: `set -a; . ./b3.env; set +a; python3 main.py --kafka`.
+
+Implantação contínua na nuvem: `./deploy/gce/deploy-b3.sh` cria a VM
+`ods-i9-b3` em `us-central1-a` (mesma região do broker), sem hora de término,
+e sobe este compose com o `b3.env`. Para atualizar o código depois:
+`COMPOSE_FILE=docker-compose.b3.yml VM_NAME=ods-i9-b3 ZONE=us-central1-a ./deploy/gce/update.sh`.
+Deve haver um único I9 ligado ao barramento.
 
 `check` não publica nada: conecta, mostra o endereço que o broker anuncia
 (é por ele que o cliente segue depois da conexão inicial) e confere se os

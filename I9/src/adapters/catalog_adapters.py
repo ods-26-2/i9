@@ -117,6 +117,35 @@ class CatalogLoader:
         )
         return catalog
 
+    def load_pinned(
+        self, uri: str, version: str = "", hash_sha256: str = ""
+    ) -> PpeCatalog:
+        """Carrega na partida o PPE_CATALOG de uma versão fixada, sem esperar o anúncio.
+
+        Sem `version`, ela vem da própria `uri`: `.../<artifact_id>/<n>` vira
+        `<artifact_id>-<n>`, o formato de `artifact_version` da especificação.
+        Levanta `OSError`/`ValueError` se o download ou o conteúdo falhar.
+        """
+        partes = [p for p in urllib.parse.urlparse(uri).path.split("/") if p]
+        if len(partes) < 2:
+            raise ValueError(f"I9_PPE_CATALOG_URI sem <artifact_id>/<n>: {uri!r}")
+        artifact_id = partes[-2]
+        artifact = ArtifactPublished(
+            artifact_id=artifact_id,
+            artifact_version=version or f"{artifact_id}-{partes[-1]}",
+            kind=PPE_CATALOG_KIND,
+            owner=self.owner,
+            uri=uri,
+            hash_sha256=hash_sha256.lower() or None,
+            valid_from="",
+        )
+        catalog = self.parse(artifact, self.client.fetch(artifact))
+        logger.info(
+            "PPE_CATALOG %s carregado do registro na partida: %d item(ns)",
+            catalog.artifact_version, len(catalog.items),
+        )
+        return catalog
+
     @staticmethod
     def parse(artifact: ArtifactPublished, body: bytes) -> PpeCatalog:
         data = json.loads(body)
