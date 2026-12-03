@@ -359,7 +359,8 @@ class I1MessageTest(unittest.TestCase):
         self.assertEqual(payload["bbox"], [412, 180, 598, 702])
         # sem mensagem do I3 neste pipeline: operou em pixels
         self.assertIs(payload["calibrated"], False)
-        self.assertEqual(payload["catalog_version"], "local-default-1.0")
+        politica = default_policy()
+        self.assertEqual(payload["catalog_version"], f"local-{politica.policy_id}-{politica.version}")
         self.assertEqual(
             payload["items"],
             [

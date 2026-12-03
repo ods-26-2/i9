@@ -243,13 +243,13 @@ Contrato `ods.i9.ppe_compliance` da Especificação de interfaces 1.0 (seção 6
   "source_id": "cam0",
   "session_id": "9c2a1f3e-4d5b-4c6a-9e8f-0a1b2c3d4e5f",
   "sequence": 42,
-  "artifact_version": "i9-geom-default-1.0",
+  "artifact_version": "i9-geom-default-1.1",
   "payload": {
     "frame_index": 42,
     "detection_id": 0,
     "bbox": [412, 180, 598, 702],
     "calibrated": true,
-    "catalog_version": "local-default-1.0",
+    "catalog_version": "ppe-a5-11",
     "items": [
       { "equipment_item": "capacete", "compliance": "CORRECT", "confidence": 0.8148, "bbox": [450, 182, 540, 255] },
       { "equipment_item": "colete", "compliance": "ABSENT", "confidence": 0.5835 }
